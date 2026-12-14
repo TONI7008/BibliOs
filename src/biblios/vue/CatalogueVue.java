@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.*;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.Window;
@@ -19,8 +20,11 @@ final class CatalogueVue {
         dialogue.setTitle("BibliOs  ·  Catalogue des exemplaires");
         dialogue.setResizable(true);
         TableView<Exemplaire> table = new TableView<>();
-        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        table.setPlaceholder(new Label("Aucun résultat"));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        Label vide = texte("",17,GRIS,false);
+        vide.setWrapText(true);
+        vide.setMaxWidth(420);
+        table.setPlaceholder(vide);
         Set<String> pris = borne.indisponibles();
         Pret p = borne.courant();
         boolean lecture = p!=null && p.date()==null;
@@ -32,8 +36,8 @@ final class CatalogueVue {
         colonne(table,"Auteur",165,e -> e.livre().auteur());
         colonne(table,"Édition",120,e -> e.livre().edition());
         colonne(table,"Année",68,e -> ""+e.livre().annee());
-        colonne(table,"Pages",65,e -> ""+e.livre().pages());
-        colonne(table,"Statut",105,statut);
+        colonne(table,"Pages",65,e -> String.format(Locale.ROOT,"%,d",e.livre().pages()).replace(',','\u00A0'));
+        colonne(table,"Statut",120,statut);
         TextField recherche = new TextField();
         champ(recherche,"Titre, auteur ou RFID");
         HBox.setHgrow(recherche,Priority.ALWAYS);
@@ -50,6 +54,8 @@ final class CatalogueVue {
                     (filtre.getValue().equals("Tous") || filtre.getValue().equals(statut.apply(e))))
                     table.getItems().add(e);
             }
+            vide.setText(q.isEmpty() ? "Aucun exemplaire « "+filtre.getValue().toLowerCase(Locale.ROOT)+" » pour le moment."
+                : "Aucun exemplaire ne correspond à « "+recherche.getText().strip()+" ». Essayez le titre, l’auteur ou les 8 chiffres de la puce.");
         };
         recherche.textProperty().addListener(o -> actualiser.run());
         filtre.setOnAction(e -> actualiser.run());
@@ -85,6 +91,37 @@ final class CatalogueVue {
         TableColumn<Exemplaire,String> c = new TableColumn<>(nom);
         c.setPrefWidth(largeur*1.17);
         c.setCellValueFactory(cell -> new ReadOnlyStringWrapper(valeur.apply(cell.getValue())));
+        c.setCellFactory(colonne -> new Cellule(nom.equals("Statut")));
         table.getColumns().add(c);
+    }
+
+    /** Texte centré dans la hauteur de ligne, texte complet en info-bulle, statut en pastille colorée et nommée. */
+    private static final class Cellule extends TableCell<Exemplaire,String> {
+        private final boolean statut;
+        Cellule(boolean statut) {
+            this.statut = statut;
+            setAlignment(Pos.CENTER_LEFT);
+        }
+
+        @Override protected void updateItem(String valeur, boolean vide) {
+            super.updateItem(valeur, vide);
+            setTooltip(null);
+            if (vide || valeur == null) { setText(null); setGraphic(null); return; }
+            if (!statut) {
+                setText(valeur);
+                setGraphic(null);
+                if (valeur.length() > 14) setTooltip(new Tooltip(valeur));
+                return;
+            }
+            String[] teinte = switch (valeur) {
+                case "Disponible" -> new String[]{"#E3F4EC", VERT};
+                case "Sélectionné" -> new String[]{"#E0F0FA", BLEU};
+                default -> new String[]{PALE, GRIS};
+            };
+            Label pastille = texte(valeur,14,teinte[1],true);
+            pastille.setStyle(pastille.getStyle()+"-fx-background-color:"+teinte[0]+";-fx-background-radius:12;-fx-padding:3 10;");
+            setText(null);
+            setGraphic(pastille);
+        }
     }
 }

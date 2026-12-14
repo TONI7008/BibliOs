@@ -7,6 +7,7 @@ import java.util.*;
 import javafx.application.Platform;
 import javafx.geometry.*;
 import javafx.scene.*;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.*;
@@ -18,12 +19,15 @@ public class Fenetre {
     private final Materiel materiel = new Materiel();
     private final Clavier clavier = new Clavier();
     private final VBox contenu = colonne(14);
-    private final Label erreur = texte("",15,"#b22c28",true);
+    private final Label erreur = erreur();
     private final Label etape = texte("",14,BLEU,true);
+    private final HBox progression = new HBox(6);
     private final TextField compte = new TextField();
     private final PasswordField nip = new PasswordField();
     private final TextField rfid = new TextField();
     private Stage fenetre;
+    private String ecranAffiche = "";
+    private int lignesAffichees;
 
     public Fenetre(Borne borne) { this.borne = borne; }
 
@@ -63,6 +67,7 @@ public class Fenetre {
         Rectangle2D zone = Screen.getPrimary().getVisualBounds();
         stage.setScene(new Scene(racine,Math.min(1080,zone.getWidth()*.94),Math.min(950,zone.getHeight()*.91)));
         stage.setTitle("BibliOs   ·   Bibliothèque UQO   /   Borne 02");
+        stage.getIcons().addAll(Materiel.icone(32), Materiel.icone(64), Materiel.icone(128));
         stage.setMinWidth(600);
         stage.setMinHeight(515);
         champ(compte,"Numéro de compte");
@@ -99,17 +104,35 @@ public class Fenetre {
         v.setPrefSize(510,655);
         v.setMaxSize(510,655);
         v.setStyle("-fx-background-color:white;-fx-background-radius:12;");
-        VBox.setMargin(etape,new Insets(10,0,0,0));
-        v.getChildren().addAll(haut,etape,contenu,bas);
+        // Trois segments : l'usager voit où il en est sans lire le libellé.
+        for (int i = 0; i < 3; i++) {
+            Region segment = new Region();
+            segment.setPrefSize(34,5);
+            progression.getChildren().add(segment);
+        }
+        progression.setAlignment(Pos.CENTER);
+        etape.setMaxWidth(460);
+        etape.setAlignment(Pos.CENTER);
+        VBox reperes = new VBox(7,progression,etape);
+        reperes.setAlignment(Pos.CENTER);
+        VBox.setMargin(reperes,new Insets(12,0,0,0));
+        v.getChildren().addAll(haut,reperes,contenu,bas);
+        reperes.setMinHeight(Region.USE_PREF_SIZE);
         erreur.visibleProperty().bind(erreur.textProperty().isNotEmpty());
-        erreur.managedProperty().bind(erreur.visibleProperty());
         return v;
     }
 
-    private void page(String nom, TextField cible, String indication) {
+    /** Change d'écran. Le fondu ne joue qu'à l'arrivée sur un autre écran, pas à chaque puce lue. */
+    private void page(String ecran, int numero, String nom, TextField cible, String indication) {
+        boolean nouveau = !ecran.equals(ecranAffiche);
+        ecranAffiche = ecran;
         contenu.getChildren().clear();
         erreur.setText("");
-        etape.setText(nom);
+        etape.setText("Étape "+numero+" sur 3    ·    "+nom);
+        for (int i = 0; i < 3; i++)
+            progression.getChildren().get(i).setStyle("-fx-background-radius:3;-fx-background-color:"
+                + (i < numero ? BLEU : "#CBD5E1")+";");
+        if (nouveau) apparaitre(contenu,150,0);
         clavier.utiliser(cible,indication);
         Pret p = borne.courant();
         materiel.dessiner(cible == rfid,p != null && p.date()!=null);
@@ -121,7 +144,8 @@ public class Fenetre {
         compte.clear();
         nip.clear();
         rfid.clear();
-        page("Étape 1 sur 3    ·    Identification",null,"En attente");
+        lignesAffichees = 0;
+        page("accueil",1,"Identification",null,"En attente");
         HBox choix = new HBox(10,bouton("Sara  ·  12345",() -> choisir("sara123")),
                 bouton("Oscar  ·  54321",() -> choisir("oscar456")));
         choix.setAlignment(Pos.CENTER);
@@ -137,20 +161,23 @@ public class Fenetre {
     }
 
     private void saisieCompte() {
-        page("Étape 1 sur 3    ·    Identification",null,"Compte");
-        contenu.getChildren().addAll(titre("Numéro de compte"),compte,erreur,
-            texte("Comptes de test : sara123 ou oscar456",16,GRIS,false),
+        page("compte",1,"Identification",null,"Compte");
+        contenu.getChildren().addAll(titre("Numéro de compte"),compte,
+            aide("Comptes de test : sara123 ou oscar456"),
             principal("Continuer",this::demanderNip),bouton("Retour",this::accueil));
         Platform.runLater(compte::requestFocus);
     }
 
     private void demanderNip() {
-        if (compte.getText().length()>32) { erreur.setText("Vérifiez votre numéro de compte."); return; }
-        if (compte.getText().isBlank()) { erreur.setText("Saisissez votre compte."); return; }
+        if (compte.getText().length()>32) { signaler("Vérifiez votre numéro de compte."); return; }
+        if (compte.getText().isBlank()) { signaler("Saisissez votre compte."); return; }
         nip.clear();
-        page("Étape 1 sur 3    ·    Identification",nip,"NIP  ·  5 chiffres");
-        contenu.getChildren().addAll(Materiel.carte(),titre("Entrez votre NIP"),
-            texte("Compte  ·  "+compte.getText().strip(),17,GRIS,false),nip,erreur,
+        page("nip",1,"Identification",nip,"NIP  ·  5 chiffres");
+        Canvas carte = Materiel.carte();
+        carte.setScaleX(.8);
+        carte.setScaleY(.8);
+        contenu.getChildren().addAll(new Group(carte),titre("Entrez votre NIP"),
+            texte("Compte  ·  "+compte.getText().strip(),17,GRIS,false),nip,aide("Cinq chiffres, au clavier ou sur le pavé."),
             principal("Ouvrir la session",this::identifier),bouton("Changer de compte",this::saisieCompte));
     }
 
@@ -174,7 +201,7 @@ public class Fenetre {
 
     private void lecture() {
         Pret p = borne.courant();
-        page("Étape 2 sur 3    ·    "+"Prêt de "+p.usager().nom(),rfid,"RFID  ·  8 chiffres");
+        page("lecture",2,"Prêt de "+p.usager().nom(),rfid,"RFID  ·  8 chiffres");
         rfid.clear();
         Button lire = principal("Lire",() -> ajouter(rfid.getText()));
         lire.setMinWidth(90);
@@ -183,26 +210,41 @@ public class Fenetre {
         saisie.setAlignment(Pos.CENTER);
         VBox lignes = new VBox(6);
         for (Exemplaire e : p.exemplaires()) {
-            Button retirer = bouton("×",() -> { borne.retirer(e.rfid()); lecture(); });
-            retirer.setAccessibleText("Retirer "+e.rfid());
-            VBox livre = new VBox(2,texte(e.livre().titre(),17,ENCRE,true),
-                    texte(e.rfid(),15,GRIS,false));
+            Button retirer = bouton("",() -> { borne.retirer(e.rfid()); lecture(); });
+            retirer.setGraphic(texte("×",24,ENCRE,true));
+            retirer.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            retirer.setPrefSize(48,48);
+            retirer.setAccessibleText("Retirer "+e.livre().titre()+", "+e.rfid());
+            // Un titre long passe sur deux lignes plutôt que d'être coupé ; la date ne se tronque jamais.
+            Label titre = texte(e.livre().titre(),17,ENCRE,true);
+            titre.setWrapText(true);
+            titre.setMaxHeight(46);
+            VBox livre = new VBox(2,titre,texte(e.rfid(),15,GRIS,false));
             livre.setMinWidth(0);
-            HBox ligne = new HBox(8,livre,ressort(),
-                texte(Recu.format(Pret.echeance(LocalDate.now())),16,VERT,true),retirer);
+            livre.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(livre,Priority.ALWAYS);
+            Label retour = texte(Recu.format(Pret.echeance(LocalDate.now())),16,VERT,true);
+            retour.setMinWidth(Region.USE_PREF_SIZE);
+            HBox ligne = new HBox(10,livre,retour,retirer);
             ligne.setAlignment(Pos.CENTER_LEFT);
             ligne.setStyle("-fx-background-color:#F0F8F6;-fx-border-color:#16775B;-fx-border-width:0 0 0 4;-fx-padding:7 10;");
             lignes.getChildren().add(ligne);
         }
+        // La puce qui vient d'être lue se pose dans la liste : c'est la confirmation de la lecture.
+        if (p.exemplaires().size() > lignesAffichees)
+            apparaitre(lignes.getChildren().get(lignes.getChildren().size()-1),200,8);
+        lignesAffichees = p.exemplaires().size();
         if (lignes.getChildren().isEmpty())
             lignes.getChildren().add(texte("Saisissez un code ou ouvrez le catalogue.",16,GRIS,false));
         ScrollPane liste = new ScrollPane(lignes);
         liste.setFitToWidth(true);
-        liste.setPrefHeight(165);
+        liste.setPrefHeight(150);
+        liste.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(liste,Priority.ALWAYS);
         liste.setStyle("-fx-background-color:transparent;-fx-background:white;");
         Button fin = principal("Finaliser l’emprunt",() -> executer(() -> { borne.finaliser(); recu(); }));
         fin.setDisable(p.exemplaires().isEmpty());
-        contenu.getChildren().addAll(titre("Ajouter un exemplaire"),texte("Code RFID à 8 chiffres",16,GRIS,false),saisie,erreur,
+        contenu.getChildren().addAll(titre("Ajouter un exemplaire"),saisie,aide("Code RFID à 8 chiffres, ou choisissez dans le catalogue."),
             new HBox(texte("Documents · "+p.exemplaires().size(),16,ENCRE,true),ressort(),
                 texte("Retour prévu",16,ENCRE,true)),liste,fin);
         Platform.runLater(() -> liste.setVvalue(1));
@@ -218,23 +260,40 @@ public class Fenetre {
     }
 
     private void recu() {
-        page("Étape 3 sur 3    ·    Reçu",null,"Prêt validé");
+        page("recu",3,"Reçu",null,"Prêt validé");
         Pret p = borne.courant();
         contenu.getChildren().addAll(titre("Souhaitez-vous un reçu ?"),
             texte("Emprunt enregistré  ·  "+p.exemplaires().size()+(p.exemplaires().size()==1?" document":" documents"),17,"#12744f",true),
-            Recu.apercu(p),erreur,principal("Imprimer le reçu",() -> {
+            Recu.apercu(p),aide(""),principal("Imprimer le reçu",() -> {
                 if (Recu.imprimer(fenetre,p)) accueil();
-                else erreur.setText("Impression annulée ou indisponible.");
+                else signaler("Impression annulée ou indisponible.");
             }),bouton("Enregistrer le reçu (.txt)",() -> executer(() -> {
                 if (Recu.enregistrer(fenetre,p)) accueil();
             })),bouton("Terminer sans reçu",this::accueil));
+    }
+
+    /** Sous le champ : l'aide, que le message d'erreur remplace au même endroit. Rien ne bouge quand il apparaît. */
+    private StackPane aide(String texte) {
+        Label l = texte(texte,15,GRIS,false);
+        l.setWrapText(true);
+        l.visibleProperty().bind(erreur.textProperty().isEmpty());
+        StackPane ligne = new StackPane(l,erreur);
+        ligne.setMinHeight(24);
+        ligne.setMaxWidth(460);
+        return ligne;
     }
 
     private interface Action { void faire() throws Exception; }
 
     private void executer(Action action) {
         try { action.faire(); }
-        catch (SQLException e) { erreur.setText("Conflit de prêt ou base indisponible. Vérifiez le catalogue."); }
-        catch (Exception e) { erreur.setText(e.getMessage()); }
+        catch (SQLException e) { signaler("Conflit de prêt ou base indisponible. Vérifiez le catalogue."); }
+        catch (Exception e) { signaler(e.getMessage()); }
+    }
+
+    /** Le message réapparaît en fondu, même identique : un deuxième NIP erroné se voit aussi. */
+    private void signaler(String message) {
+        erreur.setText(message);
+        apparaitre(erreur,160,0);
     }
 }

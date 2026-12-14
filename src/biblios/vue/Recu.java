@@ -20,7 +20,7 @@ final class Recu {
         s.append(p.usager().compte()).append("  ·  ").append(format(p.date())).append("\n\n");
         for (Exemplaire e : p.exemplaires()) {
             s.append(e.livre().titre()).append("  ·  ").append(e.rfid())
-             .append("\nRetour le ").append(format(p.retour())).append("\n");
+             .append("\nRetour le ").append(format(p.retour())).append("\n\n");
         }
         return s.toString();
     }

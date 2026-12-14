@@ -14,6 +14,10 @@ public class TestBorne {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean verifie = false;
+        assert verifie = true;
+        if (!verifie) throw new IllegalStateException("Assertions désactivées : lancez les tests avec -ea "
+                + "(dans Eclipse, configuration BibliOs - tests).");
         assert biblios.Main.plateforme("Windows 11", "amd64").equals("win");
         assert biblios.Main.plateforme("Mac OS X", "aarch64").equals("mac-aarch64");
         assert biblios.Main.plateforme("Mac OS X", "x86_64").equals("mac");

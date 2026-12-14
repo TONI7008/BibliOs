@@ -1,13 +1,25 @@
 package biblios.vue;
 
+import javafx.animation.*;
+import javafx.beans.property.*;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.*;
+import javafx.scene.image.*;
 import javafx.scene.paint.*;
+import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.*;
+import javafx.util.Duration;
 
 /** Façade de la borne et tablette en perspective, d'après la page 2. */
 final class Materiel {
     private final Canvas fond = new Canvas(820, 880);
     private final GraphicsContext g = fond.getGraphicsContext2D();
+    /** Part du reçu sortie de la fente, de 0 à 1. */
+    private final DoubleProperty papier = new SimpleDoubleProperty();
+    private final Timeline impression = new Timeline();
+    private boolean lecture, recu;
+
+    Materiel() { papier.addListener(o -> peindre()); }
 
     Canvas fond() { return fond; }
 
@@ -21,7 +33,22 @@ final class Materiel {
             new Stop(0,Color.web(haut)),new Stop(1,Color.web(bas))));
     }
 
+    /** Le reçu sort de la fente une fois le prêt validé (450 ms), et disparaît d'un coup à la réinitialisation. */
     void dessiner(boolean lecture, boolean recu) {
+        boolean sortie = recu && !this.recu;
+        this.lecture = lecture;
+        this.recu = recu;
+        impression.stop();
+        if (sortie && !Style.MOUVEMENT_REDUIT) {
+            papier.set(0);
+            impression.getKeyFrames().setAll(new KeyFrame(Duration.millis(450),
+                new KeyValue(papier, 1, Style.SORTIE)));
+            impression.play();
+        } else papier.set(recu ? 1 : 0);
+        peindre();
+    }
+
+    private void peindre() {
         g.clearRect(0,0,820,880);
         // Pied et colonne du terminal
         plaque(72,686,457,181,14,"#1b2838");
@@ -37,10 +64,20 @@ final class Materiel {
         // Fente de sortie du reçu
         plaque(598,645,170,17,9,"#8292a5");
         plaque(602,647,162,10,7,"#152537");
-        if (recu) {
-            plaque(622,652,127,95,2,"#a8b6c4");
-            plaque(619,652,127,92,2,"#ffffff");
-            for (int i=0;i<6;i++) plaque(634,664+11*i,i%3==0?60:96,4,0,"#adbfce");
+        double sorti = papier.get();
+        if (sorti > 0) {
+            // Le papier glisse vers le bas : seule la partie déjà sortie est dessinée.
+            double bas = 652 + 95*sorti;
+            g.save();
+            g.beginPath();
+            g.rect(600,652,170,95*sorti);
+            g.clip();
+            double y = bas - 95;
+            plaque(622,y,127,95,2,"#a8b6c4");
+            plaque(619,y,127,92,2,"#ffffff");
+            for (int i=0;i<6;i++) plaque(634,y+12+11*i,i%3==0?60:96,4,0,"#adbfce");
+            g.restore();
+            plaque(602,647,162,10,7,"#152537");
         }
         // Écran vertical et diode
         plaque(27,10,554,704,30,"#0b1520");
@@ -76,6 +113,25 @@ final class Materiel {
                          new double[]{5,5,9,5,5,24,24,28,24,24,5},11);
         p.strokeLine(17,9,17,28);
         return c;
+    }
+
+    /** Icône de fenêtre : le livre ouvert du bandeau sur le bleu de la marque. */
+    static Image icone(int taille) {
+        Canvas c = new Canvas(taille,taille);
+        GraphicsContext p = c.getGraphicsContext2D();
+        double k = taille/64.0;
+        p.setFill(Color.web(Style.BLEU));
+        p.fillRoundRect(0,0,taille,taille,18*k,18*k);
+        p.setStroke(Color.WHITE);
+        p.setLineWidth(3.4*k);
+        p.setLineJoin(StrokeLineJoin.ROUND);
+        double[] x = {2,9,17,25,32,32,25,17,9,2,2}, y = {5,5,9,5,5,24,24,28,24,24,5};
+        for (int i = 0; i < x.length; i++) { x[i] = (15+x[i]*1.0)*k; y[i] = (14+y[i]*1.0)*k; }
+        p.strokePolyline(x,y,x.length);
+        p.strokeLine(32*k,23*k,32*k,42*k);
+        SnapshotParameters fondTransparent = new SnapshotParameters();
+        fondTransparent.setFill(Color.TRANSPARENT);
+        return c.snapshot(fondTransparent,null);
     }
 
     static Canvas carte() {

@@ -4,9 +4,32 @@ BibliOs simule une borne de prêt en libre-service. L’usager s’identifie, sa
 
 ![Deux exemplaires sélectionnés sur la borne BibliOs](docs/emprunt.png)
 
-## Installation
+## Ouvrir le projet dans Eclipse
 
-Le projet utilise un [JDK 21](https://adoptium.net/temurin/releases/?version=21) et une session graphique. L’archive contient les modules JavaFX et le pilote SQLite. Le dossier `lib/` doit rester à côté de `BibliOs.jar`.
+Le dépôt est un projet Eclipse complet. Il faut un [JDK 21](https://adoptium.net/temurin/releases/?version=21) et [Eclipse IDE for Java Developers](https://www.eclipse.org/downloads/packages/). L’archive contient les modules JavaFX et le pilote SQLite, sans Maven ni Gradle.
+
+1. Choisir **File → Import → General → Existing Projects into Workspace** et sélectionner le dossier `biblioos`, qui contient `.project`.
+2. Lancer l’application avec la configuration **BibliOs**. Les configurations du projet figurent en tête de la liste du bouton **Run** de la barre d’outils, et dans **Run → Run Configurations…**.
+3. Lancer les tests avec la configuration **BibliOs - tests**.
+
+Le dépôt vise les modules JavaFX de Linux. Sous Windows ou macOS, le premier lancement corrige `.classpath` et s’arrête avec un message dans la console. Sélectionner le projet, appuyer sur **F5**, puis relancer. La commande `java -jar BibliOs.jar --eclipse`, exécutée avant l’import, produit le même résultat.
+
+Si Eclipse ne trouve aucun JDK 21, l’ajouter dans **Window → Preferences → Java → Installed JREs**. Un JDK plus récent convient aussi : le projet compile alors en Java 21, comme les scripts.
+
+| Fichier | Rôle dans Eclipse |
+|---|---|
+| `.project` | Nom du projet et nature Java. |
+| `.classpath` | Dossiers sources `src`, `resources` et `tests`, environnement JavaSE-21, pilote SQLite et modules JavaFX de la plateforme. Sortie dans `build/eclipse`. |
+| `.settings/org.eclipse.jdt.core.prefs` | Conformité Java 21 avec l’option `--release`. Sans ce fichier, Eclipse suit la version du JDK installé. |
+| `.settings/org.eclipse.core.resources.prefs` | Encodage UTF-8 des sources, quel que soit le système. |
+| [eclipse/BibliOs.launch](eclipse/BibliOs.launch) | Lance `biblios.Main`. |
+| [eclipse/BibliOs - tests.launch](eclipse/BibliOs%20-%20tests.launch) | Lance `TestBorne` avec `-ea`. Sans cette option, les assertions ne s’exécutent pas et `TestBorne` refuse de démarrer. |
+
+Les deux configurations désactivent `-XstartOnFirstThread`, une option qu’Eclipse ajoute sous macOS et qui bloque JavaFX. Un lancement par **Run As → Java Application** fonctionne aussi, mais sous macOS il faut décocher cette option dans l’onglet **Arguments**.
+
+Eclipse compile dans `build/eclipse`. Les scripts de compilation ci-dessous produisent le JAR de distribution.
+
+## Lancement hors Eclipse
 
 | Système | Architecture du JDK | Lancement depuis le dossier du projet |
 |---|---|---|
@@ -15,20 +38,12 @@ Le projet utilise un [JDK 21](https://adoptium.net/temurin/releases/?version=21)
 | macOS sur Mac Apple Silicon | ARM64 | `sh Lancer.command` |
 | Linux avec GTK 3 | x64 | `sh Lancer.command` |
 
-Sur Fedora, la commande `sudo dnf install java-21-openjdk-devel gtk3` installe les prérequis. Après extraction de l’archive, les commandes suivantes fonctionnent depuis le dossier `biblioos` sur les trois systèmes.
+Le dossier `lib/` doit rester à côté de `BibliOs.jar`. Sur Fedora, la commande `sudo dnf install java-21-openjdk-devel gtk3` installe les prérequis. Après extraction de l’archive, les commandes suivantes fonctionnent depuis le dossier `biblioos` sur les trois systèmes.
 
 ```sh
 java -version
 java -jar BibliOs.jar
 ```
-
-### Importation dans Eclipse
-
-Avant le premier import, exécuter `java -jar BibliOs.jar --eclipse`. Cette commande adapte les chemins des modules JavaFX dans `.classpath` à l’architecture du JDK installé. Elle est à refaire si le dossier change de plateforme.
-
-Dans [Eclipse IDE for Java Developers](https://www.eclipse.org/downloads/packages/), choisir **File → Import → General → Existing Projects into Workspace** et sélectionner le dossier contenant `.project`. Vérifier que le projet utilise le JDK 21. Ouvrir `src/biblios/Main.java`, puis choisir **Run As → Java Application**.
-
-Eclipse compile dans `build/eclipse`. Les scripts de compilation ci-dessous produisent le JAR de distribution.
 
 ## Fonctionnement du prêt
 
@@ -93,7 +108,7 @@ BibliOs suit le modèle MVC. La répartition des responsabilités reprend les pr
 
 | Classe | Responsabilité |
 |---|---|
-| [Main](src/biblios/Main.java) | Détermine l’architecture du JDK, choisit les modules JavaFX et lance l’application. L’option `--eclipse` adapte les chemins du projet. |
+| [Main](src/biblios/Main.java) | Détermine l’architecture du JDK, choisit les modules JavaFX et lance l’application. Dans Eclipse, corrige `.classpath` si les modules JavaFX visent une autre plateforme. L’option `--eclipse` fait la même correction depuis le JAR. |
 | [ApplicationBorne](src/biblios/ApplicationBorne.java) | Ouvre la base au démarrage, crée la bibliothèque, affiche la fenêtre et ferme la connexion à la sortie. |
 | [Bibliotheque](src/biblios/metier/Bibliotheque.java) | Charge les exemplaires auprès du dépôt, construit le catalogue et le transmet à la borne. |
 | [Borne](src/biblios/metier/Borne.java) | Contrôle la session. Elle identifie l’usager, vérifie la disponibilité des exemplaires et demande au dépôt d’enregistrer le prêt. |
@@ -104,13 +119,19 @@ BibliOs suit le modèle MVC. La répartition des responsabilités reprend les pr
 | [Pret](src/biblios/metier/Pret.java) | Conserve les exemplaires choisis, refuse les doublons, autorise les retraits avant validation et calcule l’échéance. |
 | [Depot](src/biblios/metier/Depot.java) | Définit les opérations de chargement, d’identification, de consultation des disponibilités et d’enregistrement. |
 | [SQLite](src/biblios/donnees/SQLite.java) | Crée les tables, importe le catalogue initial et exécute les requêtes et les transactions. |
-| [Fenetre](src/biblios/vue/Fenetre.java) | Affiche les étapes de l’emprunt, transmet les saisies à la borne et présente les erreurs. |
-| [Materiel](src/biblios/vue/Materiel.java) | Dessine la borne, la carte et la tablette. Le voyant change quand la saisie RFID devient active. |
+| [Fenetre](src/biblios/vue/Fenetre.java) | Affiche les étapes de l’emprunt et leur progression, transmet les saisies à la borne et présente les erreurs sous le champ concerné. |
+| [Materiel](src/biblios/vue/Materiel.java) | Dessine la borne, la carte, la tablette et l’icône de la fenêtre. Le voyant change quand la saisie RFID devient active, et le reçu sort de la fente à la validation. |
 | [Clavier](src/biblios/vue/Clavier.java) | Dirige les touches du pavé numérique vers le champ actif, NIP ou RFID. |
-| [CatalogueVue](src/biblios/vue/CatalogueVue.java) | Filtre les exemplaires par titre, auteur, code ou disponibilité et renvoie le RFID choisi à la fenêtre. |
+| [CatalogueVue](src/biblios/vue/CatalogueVue.java) | Filtre les exemplaires par titre, auteur, code ou disponibilité, signale le statut par une pastille nommée et renvoie le RFID choisi à la fenêtre. |
 | [Recu](src/biblios/vue/Recu.java) | Prépare le même récapitulatif pour l’affichage, l’impression et l’enregistrement en texte. |
-| [Style](src/biblios/vue/Style.java) | Définit la typographie, les couleurs, les dimensions des commandes et le repère de focus au clavier. |
+| [Style](src/biblios/vue/Style.java) | Définit la typographie, les couleurs, les dimensions des commandes, le repère de focus au clavier et les mouvements. |
 | [TestBorne](tests/TestBorne.java) | Vérifie les règles de prêt et la persistance dans une base temporaire indépendante des données du poste. |
+
+## Interface
+
+Chaque écran indique l’étape en cours par trois segments et un libellé. Sous chaque champ, une ligne d’aide cède la place au message d’erreur, précédé d’une pastille rouge. Le formulaire ne bouge donc pas quand une erreur apparaît. Les titres longs passent sur deux lignes dans la liste du prêt. Les dates ne sont jamais tronquées.
+
+Les mouvements restent courts. Un bouton cède à l’appui en 100 ms et revient en 160 ms. Un nouvel écran apparaît en fondu de 150 ms, mais la lecture d’une puce ne recharge pas l’écran : seule la ligne ajoutée se pose dans la liste. Le reçu sort de la fente en 450 ms, une fois par prêt. L’option `-Dbiblios.mouvementReduit=true` conserve les fondus et retire les déplacements.
 
 ## Compilation et tests
 
@@ -121,7 +142,7 @@ BibliOs suit le modèle MVC. La répartition des responsabilités reprend les pr
 
 Les deux commandes reconstruisent `BibliOs.jar` et lancent les tests avec les assertions Java activées. Un test simule deux sessions qui sélectionnent la même copie. Si la seconde valide avant la première, la première doit échouer sans bloquer les autres copies de sa sélection.
 
-Les sources ont été compilées sous Linux avec les quatre jeux de modules. Le parcours JavaFX a été vérifié sous Linux sur écran virtuel. Les essais natifs Windows et macOS, l’import dans Eclipse et l’impression sur papier restent à effectuer.
+Les sources ont été compilées sous Linux avec les quatre jeux de modules. Sous Linux, Eclipse IDE 2026-12 (4.42) avec un JDK 25 importe le projet, le compile en Java 21 sans avertissement et exécute les deux configurations. Le même essai a vérifié la correction de `.classpath` à partir des modules Windows. Les essais natifs Windows et macOS, Eclipse avec un JDK 21 et l’impression sur papier restent à effectuer.
 
 ## Données locales
 
