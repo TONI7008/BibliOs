@@ -1,0 +1,7 @@
+build/
+.settings/
+.metadata/
+*.db*
+*.class
+*.log
+INF1163_Projet_Equipe_*.zip

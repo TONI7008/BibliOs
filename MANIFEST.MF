@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Main-Class: biblios.Main
+Class-Path: lib/sqlite-jdbc-3.49.1.0.jar
+
